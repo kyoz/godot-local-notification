@@ -57,7 +57,9 @@ This plugin supports the latest Android (13+) and iOS. But there are some things
 
 The notification time may be delayed by a few seconds or in worst cases, minutes. For instance, when the user turn on Battery Optimizaztion mode, the notifications will be further delayed or even not displayed. That's because I'm avoiding using `unsafe` permissions (Android). It's risky and can crash your app/game, which is not worth it.
 
-On iOS, the minimum `repeating_interval` is 60 seconds.
+On iOS, the minimum `repeat_interval` is 60 seconds, and `showRepeating()` ignores `interval`: the first notification shows after `repeat_interval`.
+
+On Android, the system removes all scheduled notifications when the device restarts. Schedule them again when the player opens your game.
 
 You shouldn't abuse too many notifications and annoy the user. Schedule notifications at specific moments like when player's energy is full, when a tree grows or something like that...
 
@@ -65,19 +67,74 @@ When pushing a set of notifications, try to store their tag somewhere, in case y
 
 # Installation
 
-## Android
+Download the plugin from [Releases](https://github.com/kyoz/godot-local-notification/releases). Choose the files that match your Godot version:
 
-Download the [Android plugin](https://github.com/kyoz/godot-local-notification/releases) (match your Godot version), and extract them to `your_project/android/plugins`
+- `android-template-<godot version>.zip` for Android
+- `ios-template-<godot version>.zip` for iOS
 
-Enable `LocalNotification` plugin in your Android export preset.
+Then follow the guide for your version: [Godot 4.2+](#godot-42) or [Godot 3.x, 4.0, 4.1](#godot-3x-40-41).
 
-*Note*: You must [use custom build](https://docs.godotengine.org/en/stable/tutorials/export/android_custom_build.html) for Android to use plugins.
+## Godot 4.2+
 
-## iOS
+### Android
 
-Download the [iOS plugin](https://github.com/kyoz/godot-local-notification/releases) (match your Godot version), and extract them to `ios/plugins`
+1. Extract the Android zip to the root folder of your project (where `project.godot` is).
+2. Open `Project > Project Settings > Plugins` and enable `LocalNotification`.
+3. Open `Project > Install Android Build Template...` and install it, if you haven't yet.
+4. Open `Project > Export...`, select your Android preset and enable `Use Gradle Build`.
 
-Enable `LocalNotification` plugin in your iOS export preset.
+The notification permission is already included in the plugin, you don't have to enable it.
+
+> **Upgrading from an old version?** Remove `LocalNotification.gdap` and `local-notification-release.aar` from `android/plugins` first, or the build can fail because of duplicate classes. Please update the autoload file too.
+
+### iOS
+
+1. Extract the iOS zip to `ios/plugins` in your project.
+2. Open `Project > Export...`, select your iOS preset and enable `Local Notification` in the `Plugins` section.
+
+### Autoload
+
+1. Download [LocalNotification.gd](./autoload/godot_4/LocalNotification.gd) and put it in your project, for example `autoload/LocalNotification.gd`.
+2. Open `Project > Project Settings > Globals > Autoload` (or the `Autoload` tab on older versions) and add it with the name `LocalNotification`.
+
+Your project should look like this:
+
+```
+your_project/
+├── addons/
+│   └── local-notification/
+│       ├── local-notification-release.aar
+│       ├── local_notification_export_plugin.gd
+│       └── plugin.cfg
+├── autoload/
+│   └── LocalNotification.gd
+├── ios/
+│   └── plugins/
+│       └── local-notification/
+│           ├── local-notification.debug.a
+│           ├── local-notification.gdip
+│           └── local-notification.release.a
+└── project.godot
+```
+
+Now go to [Usage](#usage).
+
+## Godot 3.x, 4.0, 4.1
+
+### Android
+
+1. Install the Android build template, and enable the [custom/Gradle build](https://docs.godotengine.org/en/stable/tutorials/export/android_gradle_build.html) in your Android export preset.
+2. Extract the Android zip to `android/plugins` in your project.
+3. In your Android export preset, enable the `Local Notification` plugin.
+
+### iOS
+
+1. Extract the iOS zip to `ios/plugins` in your project.
+2. Enable the `Local Notification` plugin in your iOS export preset.
+
+### Autoload
+
+Download the autoload file for [Godot 3](./autoload/godot_3/LocalNotification.gd) or [Godot 4](./autoload/godot_4/LocalNotification.gd), then add it to your project's Autoload list with the name `LocalNotification`.
 
 # Customize
 
@@ -104,26 +161,30 @@ On iOS, the notification icon will be the your App Icon so there's no need to do
 
 # Usage
 
-An `autoload` script is provided for easier use of this plugin.
+Call `init()` once, before using the others.
 
-Download the [autoload file](./autoload) (match your Godot version). Add it to your project `autoload` list.
-
-Then you can easily use the plugin anywhere with:
+Godot 4:
 
 ```gdscript
-LocalNotification.init()
+func _ready() -> void:
+	LocalNotification.init()
+	LocalNotification.requestPermission()
 
-LocalNotification.requestPermission()
+	# Wait until the player answers the permission dialog
+	await LocalNotification.on_permission_request_completed
 
-# To ensure the request process has finished, you can use the signal,
-# I prefer this
-yield(LocalNotification, "on_permission_request_completed")
-
-if LocalNotification.isPermissionGranted():
-  LocalNotification.show(title, message, 30, 10)
+	if LocalNotification.isPermissionGranted():
+		# Show after 30 seconds, with the tag 10
+		LocalNotification.show("Title", "Message", 30, 10)
 ```
 
-"Why do I have to call `init()`?" Well, if you don't want to, you can change `init()` to `_ready()` on the `autoload` file. But in my experience, when using a lot of plugin, initializing all plugins on `_ready()` is not a good idea. This way, you can choose whenever to initialize the plugin e.g. when showing a loading scene, etc.
+On Godot 3, use `yield` instead of `await`:
+
+```gdscript
+yield(LocalNotification, "on_permission_request_completed")
+```
+
+Why do you have to call `init()`? From my experience when using many plugins, initializing all of them on `_ready()` is not a good idea, so you can choose when to do it (while showing a loading scene, for example). If you don't want to call it yourself, rename `init()` to `_ready()` in the autoload file.
 
 For more details, see [examples](./example/).
 

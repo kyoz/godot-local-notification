@@ -25,5 +25,6 @@ void register_local_notification_types() {
 void unregister_local_notification_types() {
     if (local_notification) {
         memdelete(local_notification);
+        local_notification = NULL;
     }
 }

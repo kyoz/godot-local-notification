@@ -4,10 +4,13 @@
 
     <application>
         <meta-data
-            android:name="org.godotengine.plugin.v1.LocalNotification"
+            android:name="org.godotengine.plugin.${godotPluginVersion}.LocalNotification"
             android:value="vn.kyoz.godot.localnotification.LocalNotification" />
 
-        <receiver android:name="vn.kyoz.godot.localnotification.LocalNotificationReceiver" android:process=":remote" />
+        <receiver
+            android:name="vn.kyoz.godot.localnotification.LocalNotificationReceiver"
+            android:exported="false"
+            android:process=":remote" />
 
     </application>
 

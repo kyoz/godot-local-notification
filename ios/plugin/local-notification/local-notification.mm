@@ -7,7 +7,9 @@
 
 #import <Foundation/Foundation.h>
 #import <UserNotifications/UserNotifications.h>
-#import <UserNotificationsUI/UserNotificationsUI.h>
+#import <UIKit/UIKit.h>
+
+#include <atomic>
 
 #ifdef VERSION_4_0
 #include "core/object/class_db.h"
@@ -19,9 +21,31 @@
 
 LocalNotification *LocalNotification::instance = NULL;
 
+// iOS returns the permission status later, on a background thread. So it must not be
+// a member of the plugin, which can be freed before iOS calls back.
+static std::atomic<bool> granted(false);
+static id foreground_observer = nil;
+
+static void refresh_permission_status() {
+    [UNUserNotificationCenter.currentNotificationCenter getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+        granted = settings.authorizationStatus == UNAuthorizationStatusAuthorized;
+    }];
+}
+
+static NSString *to_ns_string(const String &text) {
+    NSString *result = [NSString stringWithUTF8String:text.utf8().get_data()];
+    return result != nil ? result : @"";
+}
+
 LocalNotification::LocalNotification() {
     instance = this;
-    granted = false;
+
+    // Know the status before the game asks for it, and update it when
+    // the player comes back from the app settings
+    refresh_permission_status();
+    foreground_observer = [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *notification) {
+        refresh_permission_status();
+    }];
     NSLog(@"initialize local_notification");
 }
 
@@ -29,7 +53,12 @@ LocalNotification::~LocalNotification() {
     if (instance == this) {
         instance = NULL;
     }
-    
+
+    if (foreground_observer != nil) {
+        [[NSNotificationCenter defaultCenter] removeObserver:foreground_observer];
+        foreground_observer = nil;
+    }
+
     NSLog(@"deinitialize local_notification");
 }
 
@@ -54,39 +83,30 @@ void LocalNotification::_bind_methods() {
 bool LocalNotification::isPermissionGranted() {
     NSLog(@"[GodotLocalNotification] called isPermissionGranted()");
 
-    [UNUserNotificationCenter.currentNotificationCenter getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
-        if (settings.authorizationStatus == UNAuthorizationStatusAuthorized) {
-            granted = true;
-        } else {
-            granted = false;
-        }
-    }];
-    
+    refresh_permission_status();
+
     return granted;
 }
 
 void LocalNotification::requestPermission() {
     NSLog(@"[GodotLocalNotification] called requestPermission()");
 
-    if (granted) {
-        emit_signal("permission_request_completed");
-        return;
-    }
-    
     [UNUserNotificationCenter.currentNotificationCenter requestAuthorizationWithOptions:UNAuthorizationOptionBadge | UNAuthorizationOptionSound | UNAuthorizationOptionAlert completionHandler:^(BOOL is_granted, NSError * _Nullable error) {
-            if(error) {
-                granted = false;
-                NSLog(@"[GodotLocalNotification] request permission error: %@", error);
-            }
-            
-            granted = is_granted;
-        
-            dispatch_async(dispatch_get_main_queue(), ^{
-                emit_signal("permission_request_completed");
-            });
+        if (error) {
+            NSLog(@"[GodotLocalNotification] request permission error: %@", error);
+        }
 
-            [UNUserNotificationCenter.currentNotificationCenter removeAllDeliveredNotifications];
-        }];
+        granted = is_granted;
+
+        [UNUserNotificationCenter.currentNotificationCenter removeAllDeliveredNotifications];
+
+        dispatch_async(dispatch_get_main_queue(), ^{
+            LocalNotification *plugin = LocalNotification::get_singleton();
+            if (plugin) {
+                plugin->emit_signal("permission_request_completed");
+            }
+        });
+    }];
 }
 
 void LocalNotification::openAppSetting() {
@@ -103,8 +123,14 @@ void LocalNotification::show(const String &title, const String &message, const i
         return;
     }
     
-    NSString *_title = [NSString stringWithUTF8String:title.utf8().get_data()];
-    NSString *_message = [NSString stringWithUTF8String:message.utf8().get_data()];
+    // iOS crashes the app if it's not greater than 0
+    if (interval <= 0) {
+        NSLog(@"[GodotLocalNotification] interval must be greater than 0");
+        return;
+    }
+
+    NSString *_title = to_ns_string(title);
+    NSString *_message = to_ns_string(message);
     NSString *_identifier = [NSString stringWithFormat:@"ln_%d", tag];
     NSLog(@"[GodotLocalNotification] show(%@, %@, %@, %@)", _title, _message, @(interval), @(tag));
     
@@ -134,8 +160,8 @@ void LocalNotification::showRepeating(const String &title, const String &message
         return;
     }
     
-    NSString *_title = [NSString stringWithUTF8String:title.utf8().get_data()];
-    NSString *_message = [NSString stringWithUTF8String:message.utf8().get_data()];
+    NSString *_title = to_ns_string(title);
+    NSString *_message = to_ns_string(message);
     NSString *_identifier = [NSString stringWithFormat:@"ln_%d", tag];
     NSLog(@"[GodotLocalNotification] showRepeating(%@, %@, %@, %@, %@)", _title, _message, @(repeat_interval), @(interval), @(tag));
 
@@ -171,8 +197,8 @@ void LocalNotification::showDaily(const String &title, const String &message, co
         return;
     }
     
-    NSString *_title = [NSString stringWithUTF8String:title.utf8().get_data()];
-    NSString *_message = [NSString stringWithUTF8String:message.utf8().get_data()];
+    NSString *_title = to_ns_string(title);
+    NSString *_message = to_ns_string(message);
     NSString *_identifier = [NSString stringWithFormat:@"ln_%d", tag];
     NSLog(@"[GodotLocalNotification] showDaily(%@, %@, %@, %@)", _title, _message, @(at_hour), @(at_minute));
     

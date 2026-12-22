@@ -19,7 +19,6 @@
 class LocalNotification: public Object {
 
     GDCLASS(LocalNotification, Object);
-    bool granted;
     static LocalNotification *instance;
 
 public:

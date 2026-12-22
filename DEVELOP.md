@@ -58,12 +58,14 @@ Code the Android plugin in `./android` folder
 Then run:
 
 ```sh
-./scripts/android/build <version>
+./scripts/android/build.sh <version>
 ```
 
 The plugin will be built and also copied to `example/`. And you are now ready to test it :)
 
-(Make sure the plugin is checked in Android export preset)
+Godot 4.2+ use Android plugin v2, so it will be copied to `addons/local-notification` (the addon files are in `./android/addon`). Older versions use v1 and will be copied to `android/plugins`. The scripts choose the right one based on the version.
+
+(For v1, make sure the plugin is checked in Android export preset)
 
 ### iOS
 
@@ -72,7 +74,7 @@ Code iOS plugin in `./ios` folder
 Then run:
 
 ```sh
-./scripts/android/build <version>
+./scripts/ios/build.sh <version>
 ```
 
 The plugin will be built and also copied to `example/`.
